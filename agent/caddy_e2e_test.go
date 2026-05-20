@@ -198,12 +198,12 @@ func seedQuotaDB(t *testing.T, dbPath string, backendTarget string) {
 	}
 
 	if _, err := dbConn.Exec(`INSERT INTO http (host, backend_target, active, quota_24h, out_24h)
-		VALUES (?, ?, 1, 100, 101)`, "overquota.example.test", backendTarget); err != nil {
+		VALUES (?, ?, 1, 100, 101)`, "overquota.example.test", "unix/"+backendTarget); err != nil {
 		t.Fatalf("failed to seed over quota row: %v", err)
 	}
 
 	if _, err := dbConn.Exec(`INSERT INTO http (host, backend_target, active, quota_24h, out_24h)
-		VALUES (?, ?, 1, 1000, 100)`, "ok.example.test", backendTarget); err != nil {
+		VALUES (?, ?, 1, 1000, 100)`, "ok.example.test", "unix/"+backendTarget); err != nil {
 		t.Fatalf("failed to seed allowed row: %v", err)
 	}
 }
