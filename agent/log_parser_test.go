@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -73,7 +74,9 @@ func TestProcessLogs_UpdatesHistoryHourAndRollups(t *testing.T) {
 	logFile := filepath.Join(tmpDir, "traffic.tsv")
 	setLogPathForTest(t, logFile)
 
-	if err := os.WriteFile(logFile, []byte("2026-05-19T20:00:00Z\thourly.example.test\t100\t300\n"), 0o644); err != nil {
+	logTS := time.Now().UTC().Truncate(time.Hour)
+
+	if err := os.WriteFile(logFile, []byte(fmt.Sprintf("%s\thourly.example.test\t100\t300\n", logTS.Format(time.RFC3339))), 0o644); err != nil {
 		t.Fatalf("failed to write traffic log: %v", err)
 	}
 
@@ -104,8 +107,9 @@ func TestProcessLogs_UpdatesHistoryHourAndRollups(t *testing.T) {
 		t.Fatalf("failed to fetch history row: %v", err)
 	}
 
-	if hour != "2026-05-19 20:00:00" {
-		t.Fatalf("expected history hour %q, got %q", "2026-05-19 20:00:00", hour)
+	wantHour := logTS.Format("2006-01-02 15:00:00")
+	if hour != wantHour {
+		t.Fatalf("expected history hour %q, got %q", wantHour, hour)
 	}
 	if inBytes != 100 || outBytes != 300 {
 		t.Fatalf("expected hourly bytes 100/300, got %d/%d", inBytes, outBytes)
@@ -151,7 +155,7 @@ func TestProcessLogs_RollupWindowsExcludeOutdatedHistory(t *testing.T) {
 	seedHistory(nowHour.Add(-(27 * 24 * time.Hour)), 70, 80)  // in 28d
 	seedHistory(nowHour.Add(-(29 * 24 * time.Hour)), 90, 100) // out of 28d
 
-	if err := os.WriteFile(logFile, []byte("2026-05-19T20:00:00Z\twindow.example.test\t1\t2\n"), 0o644); err != nil {
+	if err := os.WriteFile(logFile, []byte(fmt.Sprintf("%s\twindow.example.test\t1\t2\n", nowHour.UTC().Format(time.RFC3339))), 0o644); err != nil {
 		t.Fatalf("failed to write traffic log: %v", err)
 	}
 

@@ -28,6 +28,12 @@ const (
 
 var logPath = "/var/log/caddy/traffic.tsv"
 
+type apiRoute struct {
+	Path    string
+	Methods []string
+	Handler http.HandlerFunc
+}
+
 type HostConfig struct {
 	HostID        int
 	Host          string
@@ -85,10 +91,7 @@ func main() {
 
 	go startLogParser()
 
-	http.HandleFunc("/v1/tenant-check", handleTenantCheck)
-	http.HandleFunc("/v1/tls-check", handleTLSCheck)
-	http.HandleFunc("/v1/hosts", handleHostsRoot)
-	http.HandleFunc("/v1/hosts/", handleHostsByPath)
+	registerAPIRoutes(http.DefaultServeMux)
 
 	socketDir := filepath.Dir(agentSocketPath)
 	if err := os.MkdirAll(socketDir, 0o755); err != nil {
@@ -111,6 +114,26 @@ func main() {
 
 	log.Printf("Advanced Quota Forward-Auth Engine online on unix socket %s...", agentSocketPath)
 	log.Fatal(http.Serve(listener, nil))
+}
+
+func registerAPIRoutes(mux *http.ServeMux) {
+	for _, route := range apiRoutes() {
+		mux.HandleFunc(route.Path, route.Handler)
+	}
+}
+
+func apiRoutes() []apiRoute {
+	return []apiRoute{
+		{Path: "/v1/tenant-check", Methods: []string{http.MethodGet}, Handler: handleTenantCheck},
+		{Path: "/v1/tls-check", Methods: []string{http.MethodGet}, Handler: handleTLSCheck},
+		{Path: "/v1/hosts", Methods: []string{http.MethodGet, http.MethodPost}, Handler: handleHostsRoot},
+		{Path: "/v1/hosts/{host}", Methods: []string{http.MethodGet}, Handler: handleHostsByPath},
+		{Path: "/v1/hosts/{host}/endpoint", Methods: []string{http.MethodPatch}, Handler: handleHostsByPath},
+		{Path: "/v1/hosts/{host}/quota", Methods: []string{http.MethodPatch}, Handler: handleHostsByPath},
+		{Path: "/v1/hosts/{host}/enable", Methods: []string{http.MethodPost}, Handler: handleHostsByPath},
+		{Path: "/v1/hosts/{host}/disable", Methods: []string{http.MethodPost}, Handler: handleHostsByPath},
+		{Path: "/v1/hosts/{host}/usage", Methods: []string{http.MethodGet}, Handler: handleHostsByPath},
+	}
 }
 
 func initSchema() {
