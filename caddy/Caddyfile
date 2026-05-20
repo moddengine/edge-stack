@@ -1,0 +1,153 @@
+{
+	email chris@modd.com.au
+	default_bind {$DEFAULT_BIND}
+	grace_period 15s
+
+  debug
+
+	metrics {
+		per_host
+	}
+	order coraza_waf first
+	order crowdsec after coraza_waf
+
+	crowdsec {
+		api_url {$CROWDSEC_LAPI_URL}
+		api_key {$CROWDSEC_API_KEY}
+		ticker_interval 15s
+	}
+
+	on_demand_tls {
+		permission unixask {
+			socket_path /run/edge-agent/agent.sock
+			request_path /v1/tls-check
+		}
+	}
+
+	# 3. Enable file logging so the CrowdSec agent can read and parse traffic patterns
+	log {
+		level INFO
+		output file /var/log/caddy/access.log {
+			roll_size 30MiB
+			roll_keep 5
+		}
+	}
+}
+
+(tenant_policy) {
+	header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+	header X-Content-Type-Options nosniff
+	header Referrer-Policy strict-origin-when-cross-origin
+
+	route {
+		# 1. IP Threat Intelligence Layer
+		crowdsec
+
+		# 2. Application Firewal Layer (WAF)
+		coraza_waf {
+			load_owasp_crs
+			directives `
+            SecRuleEngine On
+            SecRequestBodyAccess On
+            SecAuditEngine RelevantOnly
+            SecAuditLogParts ABCFHJKZ
+            SecAuditLog /var/log/caddy/security_audit.json
+            Include @coraza.conf-recommended
+            Include @crs-setup.conf.example
+            Include @owasp_crs/*.conf
+        `
+		}
+
+		# 3. Quota Status Authorization Engine
+		forward_auth unix//run/edge-agent/agent.sock {
+			uri /v1/tenant-check
+			copy_headers X-Backend-Target
+		}
+
+		reverse_proxy {http.request.header.X-Backend-Target} {
+			header_up X-Forwarded-Proto https
+			header_up X-Client-IP {http.request.remote.host}
+		}
+	}
+
+	# 4. Asynchronous Traffic Log Output
+	log {
+		output file /var/log/caddy/traffic.tsv {
+			roll_size 32mb
+			roll_keep 5
+			roll_keep_for 72h
+		}
+		format transform "{ts}	{request>host}	{size}	{resp_bytes_written}" {
+			time_format rfc3339
+		}
+	}
+}
+
+(udo_cache_policy) {
+	@image_cache {
+		path /image/* /~media/thumb/*
+		not {
+			# 	remote_ip 127.0.0.1 172.16.0.0/12
+			header X-Cache-Fetch true
+		}
+	}
+	handle @image_cache {
+		reverse_proxy unix//home/cacheudocore/nginx-sock/image-cache.sock
+	}
+}
+
+:443 {
+	tls {
+		on_demand
+	}
+	import tenant_policy
+}
+
+# Default HTTP for SSL Redirection
+:80 {
+	redir https://{host}{uri} permanent
+}
+
+caddy-metrics.udocore.com {
+	# Prometheus scrape endpoint (restricted to trusted scraper source IPs)
+	@allowed_scrapers remote_ip 127.0.0.1 ::1 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+	basic_auth {
+		prom_caddy $2a$14$1N55zkwO.tXVxqTxzpO4AOhSZwfgIqhu6kClYRcDYSHdxlNCPkJJi
+	}
+	handle @allowed_scrapers {
+		metrics
+	}
+}
+
+###  Current site configuration:
+
+
+#demo.udo.net.au www.demo.udo.net.au {
+#	import site_defaults
+#	import udo_defaults
+#	reverse_proxy unix//home/udonet/udo/demo20/green/sock/nginx.sock
+#}
+
+matomo.udo.net.au {
+	import tenant_policy
+	reverse_proxy unix//home/matomo/caddy/http.sock {
+		header_up X-Forwarded-Proto https
+		header_up X-Client-IP {http.request.remote.host}
+	}
+}
+
+prom.udocore.com {
+	import tenant_policy
+
+	handle /prometheus/* {
+		basic_auth {
+			prometheus_modd $2a$14$huIUa94bjg43knuH4f3ZLeKhXbHfOdqhf33EqEhApYfndAWyZEURq
+		}
+		reverse_proxy http://172.27.0.3:9090
+	}
+
+	reverse_proxy http://172.27.0.4:3000
+}
+
+# Refer to the Caddy docs for more information:
+# https://caddyserver.com/docs/caddyfile

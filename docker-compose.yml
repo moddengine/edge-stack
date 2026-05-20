@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  crowdsec:
+    image: crowdsecurity/crowdsec:v1.7.8
+    container_name: edge-crowdsec
+    ports:
+      - "8080:8080"
+    environment:
+      - GID=1000
+      - COLLECTIONS=crowdsecurity/caddy crowdsecurity/http-cve
+    volumes:
+      - ./volumes/crowdsec/config:/etc/crowdsec
+      - ./volumes/crowdsec/data:/var/lib/crowdsec
+      - ./volumes/shared_logs:/var/log/caddy:ro
+    networks:
+      - edge-net
+    restart: always
+
+  agent:
+    build: ./agent
+    container_name: edge-agent
+    networks:
+      - edge-net
+    volumes:
+      - ./volumes/agent/db:/data
+      - ./volumes/agent/socket:/run/edge-agent
+      - ./volumes/shared_logs:/var/log/caddy
+    restart: always
+
+  caddy:
+    build: ./caddy
+    container_name: edge-caddy
+    network_mode: host
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - CROWDSEC_LAPI_URL=http://127.0.0.1:8080
+      - CROWDSEC_API_KEY=${CROWDSEC_API_KEY}
+      - DEFAULT_BIND=${DEFAULT_BIND:-0.0.0.0}
+    volumes:
+      - ./volumes/caddy/data:/data
+      - ./volumes/caddy/config:/config
+      - ./volumes/agent/socket:/run/edge-agent
+      - ./volumes/shared_logs:/var/log/caddy
+    depends_on:
+      - agent
+      - crowdsec
+    restart: always
+
+networks:
+  edge-net:
+    driver: bridge

@@ -1,0 +1,313 @@
+openapi: 3.0.3
+info:
+  title: Edge Stack Agent API
+  version: 1.0.0
+  description: API for managing HTTP hosts handled by the edge agent.
+servers:
+  - url: http://edge-agent
+paths:
+  /v1/hosts:
+    post:
+      summary: Add a host
+      operationId: addHost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateHostRequest'
+      responses:
+        '200':
+          description: Host created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Host'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      summary: List hosts
+      operationId: listHosts
+      responses:
+        '200':
+          description: List of hosts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HostListResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/hosts/{host}:
+    get:
+      summary: Get a host
+      operationId: getHost
+      parameters:
+        - $ref: '#/components/parameters/HostPath'
+      responses:
+        '200':
+          description: Host details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Host'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/hosts/{host}/endpoint:
+    patch:
+      summary: Update host endpoint (clears cache)
+      operationId: updateHostEndpoint
+      parameters:
+        - $ref: '#/components/parameters/HostPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateHostEndpointRequest'
+      responses:
+        '200':
+          description: Host endpoint updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Host'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/hosts/{host}/quota:
+    patch:
+      summary: Update host quote (clears cache)
+      operationId: updateHostQuote
+      parameters:
+        - $ref: '#/components/parameters/HostPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateHostQuotaRequest'
+      responses:
+        '200':
+          description: Host quotas updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Host'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/hosts/{host}/enable:
+    post:
+      summary: Enable host (clears cache)
+      operationId: enableHost
+      parameters:
+        - $ref: '#/components/parameters/HostPath'
+      responses:
+        '200':
+          description: Host enabled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Host'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/hosts/{host}/disable:
+    post:
+      summary: Disable host (clears cache)
+      operationId: disableHost
+      parameters:
+        - $ref: '#/components/parameters/HostPath'
+      responses:
+        '200':
+          description: Host disabled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Host'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/hosts/{host}/usage:
+    get:
+      summary: Get usage for host
+      operationId: getHostUsage
+      parameters:
+        - $ref: '#/components/parameters/HostPath'
+      responses:
+        '200':
+          description: Usage details for host
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HostUsage'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  parameters:
+    HostPath:
+      name: host
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Host/domain name.
+
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        text/plain:
+          schema:
+            type: string
+    NotFound:
+      description: Host not found
+      content:
+        text/plain:
+          schema:
+            type: string
+    InternalError:
+      description: Internal server error
+      content:
+        text/plain:
+          schema:
+            type: string
+
+  schemas:
+    CreateHostRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - host
+      properties:
+        host:
+          type: string
+        backendTarget:
+          type: string
+        quota24h:
+          type: integer
+          format: int64
+        quota28d:
+          type: integer
+          format: int64
+        active:
+          type: boolean
+
+    UpdateHostEndpointRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - backendTarget
+      properties:
+        backendTarget:
+          type: string
+
+    UpdateHostQuotaRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - quota24h
+        - quota28d
+      properties:
+        quota24h:
+          type: integer
+          format: int64
+        quota28d:
+          type: integer
+          format: int64
+
+    Host:
+      type: object
+      additionalProperties: false
+      required:
+        - hostId
+        - host
+        - backendTarget
+        - active
+        - quota24h
+        - quota28d
+      properties:
+        hostId:
+          type: integer
+          format: int32
+        host:
+          type: string
+        backendTarget:
+          type: string
+        active:
+          type: boolean
+        quota24h:
+          type: integer
+          format: int64
+        quota28d:
+          type: integer
+          format: int64
+
+    HostListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Host'
+
+    HostUsage:
+      type: object
+      additionalProperties: false
+      required:
+        - hostId
+        - host
+        - inTotal
+        - outTotal
+        - in24h
+        - out24h
+        - in28d
+        - out28d
+      properties:
+        hostId:
+          type: integer
+          format: int32
+        host:
+          type: string
+        inTotal:
+          type: integer
+          format: int64
+        outTotal:
+          type: integer
+          format: int64
+        in24h:
+          type: integer
+          format: int64
+        out24h:
+          type: integer
+          format: int64
+        in28d:
+          type: integer
+          format: int64
+        out28d:
+          type: integer
+          format: int64
