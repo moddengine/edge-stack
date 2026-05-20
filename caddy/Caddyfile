@@ -3,7 +3,11 @@
 	default_bind {$DEFAULT_BIND}
 	grace_period 15s
 
-  debug
+	##debug
+
+	servers {
+		trusted_proxies_unix
+	}
 
 	metrics {
 		per_host
@@ -26,6 +30,7 @@
 
 	# 3. Enable file logging so the CrowdSec agent can read and parse traffic patterns
 	log {
+		# level DEBUG
 		level INFO
 		output file /var/log/caddy/access.log {
 			roll_size 30MiB
@@ -33,12 +38,37 @@
 		}
 	}
 }
-
-(tenant_policy) {
+(security_headers) {
 	header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
 	header X-Content-Type-Options nosniff
 	header Referrer-Policy strict-origin-when-cross-origin
+}
 
+(req_auth) {
+	forward_auth unix//run/edge-agent/agent.sock {
+		uri /v1/tenant-check
+		copy_headers X-Backend-Target
+	}
+}
+
+(req_cache) {
+	@image_cache {
+		path /image/* /~media/thumb/*
+	}
+	handle @image_cache {
+		reverse_proxy unix//run/cache-socket/image-cache.sock
+	}
+}
+(req_proxy) {
+	# 3. Quota Status Authorization Engine
+	reverse_proxy {http.request.header.X-Backend-Target} {
+		header_up X-Forwarded-Proto https
+		header_up X-Client-IP {http.request.remote.host}
+	}
+}
+
+(tenant_policy) {
+	import security_headers
 	route {
 		# 1. IP Threat Intelligence Layer
 		crowdsec
@@ -57,17 +87,9 @@
             Include @owasp_crs/*.conf
         `
 		}
-
-		# 3. Quota Status Authorization Engine
-		forward_auth unix//run/edge-agent/agent.sock {
-			uri /v1/tenant-check
-			copy_headers X-Backend-Target
-		}
-
-		reverse_proxy {http.request.header.X-Backend-Target} {
-			header_up X-Forwarded-Proto https
-			header_up X-Client-IP {http.request.remote.host}
-		}
+		import req_auth
+		import req_cache
+		import req_proxy
 	}
 
 	# 4. Asynchronous Traffic Log Output
@@ -83,24 +105,18 @@
 	}
 }
 
-(udo_cache_policy) {
-	@image_cache {
-		path /image/* /~media/thumb/*
-		not {
-			# 	remote_ip 127.0.0.1 172.16.0.0/12
-			header X-Cache-Fetch true
-		}
-	}
-	handle @image_cache {
-		reverse_proxy unix//home/cacheudocore/nginx-sock/image-cache.sock
-	}
-}
-
 :443 {
 	tls {
 		on_demand
 	}
 	import tenant_policy
+}
+:80 {
+	bind unix//run/cache-socket/caddy-direct.sock|0666
+	route {
+		import req_auth
+		import req_proxy
+	}
 }
 
 # Default HTTP for SSL Redirection
@@ -136,12 +152,12 @@ matomo.udo.net.au {
 	}
 }
 
-prom.udocore.com {
+"prom.{$SERVICE_DOMAIN}" {
 	import tenant_policy
 
 	handle /prometheus/* {
 		basic_auth {
-			prometheus_modd $2a$14$huIUa94bjg43knuH4f3ZLeKhXbHfOdqhf33EqEhApYfndAWyZEURq
+			caddy_prom {$PROM_USER_HASH}
 		}
 		reverse_proxy http://172.27.0.3:9090
 	}

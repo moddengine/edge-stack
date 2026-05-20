@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   crowdsec:
     image: crowdsecurity/crowdsec:v1.7.8
@@ -28,6 +26,15 @@ services:
       - ./volumes/shared_logs:/var/log/caddy
     restart: always
 
+  cache:
+    build: ./cache
+    container_name: edge-cache
+    networks:
+      - edge-net
+    volumes:
+      - ./volumes/cache/socket:/run/cache-socket
+      - ./volumes/cache/cache:/var/cache/nginx
+
   caddy:
     build: ./caddy
     container_name: edge-caddy
@@ -39,10 +46,13 @@ services:
       - CROWDSEC_LAPI_URL=http://127.0.0.1:8080
       - CROWDSEC_API_KEY=${CROWDSEC_API_KEY}
       - DEFAULT_BIND=${DEFAULT_BIND:-0.0.0.0}
+      - PROM_USER_HASH=${PROM_USER_HASH:-hash}
+      - SERVICE_DOMAIN=${SERVICE_DOMAIN:-backend.net}
     volumes:
       - ./volumes/caddy/data:/data
       - ./volumes/caddy/config:/config
       - ./volumes/agent/socket:/run/edge-agent
+      - ./volumes/cache/socket:/run/cache-socket
       - ./volumes/shared_logs:/var/log/caddy
     depends_on:
       - agent
