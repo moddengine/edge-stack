@@ -6,6 +6,83 @@ info:
 servers:
   - url: http://edge-agent
 paths:
+  /v1/tenant-check:
+    get:
+      summary: Resolve tenant access for incoming host
+      operationId: tenantCheck
+      parameters:
+        - name: X-Forwarded-Host
+          in: header
+          required: false
+          schema:
+            type: string
+          description: Preferred domain header from upstream proxy.
+        - name: Host
+          in: header
+          required: false
+          schema:
+            type: string
+          description: Fallback domain when `X-Forwarded-Host` is absent.
+      responses:
+        '200':
+          description: Tenant is allowed
+          headers:
+            X-Backend-Target:
+              description: Backend unix/http target for successful tenant routing.
+              schema:
+                type: string
+        '400':
+          description: Missing host information
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Tenant is inactive
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          description: Tenant is not configured
+          content:
+            text/plain:
+              schema:
+                type: string
+        '503':
+          description: Tenant over quota
+          content:
+            text/html:
+              schema:
+                type: string
+
+  /v1/tls-check:
+    get:
+      summary: Validate domain eligibility for certificate handling
+      operationId: tlsCheck
+      parameters:
+        - name: domain
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Domain to evaluate.
+      responses:
+        '200':
+          description: Domain is known and in an acceptable state for TLS checks
+        '400':
+          description: Missing domain query parameter
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Domain is not configured
+          content:
+            text/plain:
+              schema:
+                type: string
+
   /v1/hosts:
     post:
       summary: Add a host
@@ -86,8 +163,8 @@ paths:
 
   /v1/hosts/{host}/quota:
     patch:
-      summary: Update host quote (clears cache)
-      operationId: updateHostQuote
+      summary: Update host quota (clears cache)
+      operationId: updateHostQuota
       parameters:
         - $ref: '#/components/parameters/HostPath'
       requestBody:
