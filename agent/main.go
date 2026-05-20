@@ -830,7 +830,7 @@ func collectTrafficLogDeltas(logFilePath string, lastState logReadState, deltas 
 		}
 
 		domain := parts[1]
-		if domain == "" {
+		if domain == "" || domain == "-" {
 			continue
 		}
 
@@ -840,8 +840,18 @@ func collectTrafficLogDeltas(logFilePath string, lastState logReadState, deltas 
 		}
 		hour := ts.Truncate(time.Hour).UTC().Format("2006-01-02 15:00:00")
 
-		inBytes, inErr := strconv.ParseInt(parts[2], 10, 64)
-		outBytes, outErr := strconv.ParseInt(parts[3], 10, 64)
+		inField := parts[2]
+		if inField == "-" {
+			inField = "0"
+		}
+
+		outField := parts[3]
+		if outField == "-" {
+			outField = "0"
+		}
+
+		inBytes, inErr := strconv.ParseInt(inField, 10, 64)
+		outBytes, outErr := strconv.ParseInt(outField, 10, 64)
 		if inErr != nil || outErr != nil {
 			continue
 		}

@@ -68,6 +68,25 @@ func TestProcessLogs_ParsesTimestampFirstFormat(t *testing.T) {
 	}
 }
 
+func TestProcessLogs_TreatsDashByteFieldsAsZero(t *testing.T) {
+	setupLogParserTestDB(t)
+
+	tmpDir := t.TempDir()
+	logFile := filepath.Join(tmpDir, "traffic.tsv")
+	if err := os.WriteFile(logFile, []byte("2026-05-19T20:00:00Z\tdash.example.test\t-\t250\n2026-05-19T20:01:00Z\tdash.example.test\t100\t-\n"), 0o644); err != nil {
+		t.Fatalf("failed to write traffic log: %v", err)
+	}
+
+	setLogPathForTest(t, logFile)
+
+	processLogs()
+
+	inTotal, outTotal := sumTrafficForHost(t, "dash.example.test")
+	if inTotal != 100 || outTotal != 250 {
+		t.Fatalf("expected in/out totals 100/250, got %d/%d", inTotal, outTotal)
+	}
+}
+
 func TestProcessLogs_UpdatesHistoryHourAndRollups(t *testing.T) {
 	setupLogParserTestDB(t)
 	tmpDir := t.TempDir()

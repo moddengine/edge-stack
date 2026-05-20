@@ -99,7 +99,7 @@
 			roll_keep 5
 			roll_keep_for 72h
 		}
-		format transform "{ts}	{request>host}	{size}	{resp_bytes_written}" {
+		format transform "{ts}	{request>host}	{request>headers>Content-Length>[0]}	{size}" {
 			time_format rfc3339
 		}
 	}
